@@ -1,0 +1,9 @@
+kit/
+prompt-opening.txt
+.env
+*.db
+*.db-shm
+*.db-wal
+node_modules/
+*.log
+.DS_Store
