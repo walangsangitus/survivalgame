@@ -114,11 +114,12 @@ export function render(ctx, w, h) {
     ctx.fillRect(Player.x - 2, Player.y - Player.radius - 16, 4, 14);
   }
 
-  // night vignette + torch light
+  // night vignette + torch light (revised: softer center, longer reach with torch)
   if (night) {
-    const grad = ctx.createRadialGradient(Player.x, Player.y, 0, Player.x, Player.y, Player.selected === 'torch' ? 220 : 90);
-    grad.addColorStop(0, 'rgba(0,0,0,0.35)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.85)');
+    const grad = ctx.createRadialGradient(Player.x, Player.y, 0, Player.x, Player.y, Player.selected === 'torch' ? 260 : 110);
+    grad.addColorStop(0, 'rgba(0,0,0,0.30)');
+    grad.addColorStop(0.35, 'rgba(0,0,0,0.62)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.88)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
   }
