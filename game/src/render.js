@@ -98,8 +98,8 @@ export function render(ctx, w, h) {
   const night = World.isNight();
 
   // ---- PALETTE (nature harmony, value contrast for readability) ----
-  const SKY = night ? '#121a26' : '#6a9edb';
-  const GROUND = night ? '#2c3a3a' : '#7fb06f';
+  const SKY = night ? '#1e2a3a' : '#6a9edb';
+  const GROUND = night ? '#3a4a4a' : '#7fb06f';
   const GROUND_DARK = night ? '#223030' : '#6a9a5f';
   const WATER_DAY = '#4a90d9';
   const WATER_NIGHT = '#1e3a5a';
@@ -121,6 +121,16 @@ export function render(ctx, w, h) {
   if (night) {
     ctx.fillStyle = 'rgba(10, 16, 30, 0.30)';
     ctx.fillRect(0, 0, w, h);
+    // stars
+    ctx.fillStyle = '#ffffff';
+    for (let si = 0; si < 30; si++) {
+      const sx = ((si * 97) % w);
+      const sy = ((si * 53) % (h * 0.52));
+      const a = 0.3 + (si % 7) * 0.1;
+      ctx.globalAlpha = a;
+      ctx.fillRect(sx, sy, 1, 1);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // ---- WATER POOLS ----
@@ -310,11 +320,11 @@ export function render(ctx, w, h) {
 
   // ---- NIGHT VIGNETTE (readable, not near-black) ----
   if (night) {
-    const reach = Player.selectedTool === 'torch' ? 220 : 130;
+    const reach = Player.selectedTool === 'torch' ? 220 : 150;
     const grad = ctx.createRadialGradient(Player.x, Player.y, 0, Player.x, Player.y, reach);
-    grad.addColorStop(0, 'rgba(10, 16, 30, 0.25)');
-    grad.addColorStop(0.35, 'rgba(10, 16, 30, 0.55)');
-    grad.addColorStop(1, 'rgba(10, 16, 30, 0.80)');
+    grad.addColorStop(0, 'rgba(10, 16, 30, 0.15)');
+    grad.addColorStop(0.35, 'rgba(10, 16, 30, 0.40)');
+    grad.addColorStop(1, 'rgba(10, 16, 30, 0.60)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
   }
@@ -554,6 +564,12 @@ export function render(ctx, w, h) {
     ctx.fillText('Tekan T untuk tutup/buka tutorial', tx + 12, ty + 62);
     ctx.fillText('Langkah ' + (Tutorial.step + 1) + ' dari 8', tx + 12, ty + 78);
   }
+
+  // sun / moon indicator (top right corner, HUD layer)
+  ctx.fillStyle = night ? '#dcebf7' : '#ffd166';
+  ctx.beginPath();
+  ctx.arc(w - 60, 40, night ? 22 : 28, 0, Math.PI * 2);
+  ctx.fill();
 
   // ================= WIN / LOSS OVERLAY =================
   if (Progression.escaped) {
