@@ -5,20 +5,36 @@ export function initEntities(ctx) {
   // wire crafting via input.craft (checked in main loop)
 }
 
-export function handleCraft() {
-  if (!Input.craft) return;
-  // quick craft: if player is holding no tool and has resources, offer torch then spear
-  if (Player.selected === 'none') {
-    if (Crafting.canCraft('torch')) { Crafting.craft('torch'); Player.selected = 'torch'; return; }
-    if (Crafting.canCraft('spear')) { Crafting.craft('spear'); Player.selected = 'spear'; return; }
-    addMessage('Not enough resources to craft.');
+export function handleCraft(input) {
+  if (!input.craft) return;
+  // craft the item bound to the selected hotbar slot if it is an item recipe
+  const held = Hotbar.get(Hotbar.selected);
+  if (!held) {
+    // no hotbar selection: quick-craft torch then spear into an empty slot
+    const empty = Hotbar.items.findIndex((x) => x === null);
+    if (empty === -1) { addMessage('Inventory penuh, kosongkan slot hotbar.'); return; }
+    if (Crafting.canCraft('torch')) { Crafting.craft('torch'); return; }
+    if (Crafting.canCraft('spear')) { Crafting.craft('spear'); return; }
+    addMessage('Bahan tidak cukup untuk craft.');
     return;
   }
-  // toggle off
-  if (Player.selected === 'torch' && Resources.torch > 0) { Player.selected = 'none'; addMessage('Torch put away.'); return; }
-  if (Player.selected === 'spear' && Resources.spear > 0) { Player.selected = 'none'; addMessage('Spear put away.'); return; }
-}
-
-export function handleInteract() {
-  // interact handled in world.js gather loop; this is a hook for future use
+  if (held === 'torch' || held === 'spear') {
+    // already in hotbar: equip/unequip
+    if (Player.selectedTool === held) { Player.selectedTool = null; addMessage(`Ditempatkan: ${held}.`); return; }
+    Player.selectedTool = held;
+    addMessage(`Dipesan: ${held === 'torch' ? 'Torch' : 'Spear'}.`);
+    return;
+  }
+  if (held.startsWith('build:')) {
+    // building: equip placement mode
+    addMessage(`Mode pasang ${held.slice(6)}. Tekan E di lokasi target.`);
+    return;
+  }
+  // generic item craft attempt
+  const recipe = Crafting.recipes.find((r) => r.gives[held]);
+  if (recipe && Crafting.canCraft(recipe.id)) {
+    Crafting.craft(recipe.id);
+  } else {
+    addMessage('Tidak bisa craft item ini.');
+  }
 }

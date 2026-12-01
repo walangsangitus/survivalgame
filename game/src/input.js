@@ -14,7 +14,7 @@ export const Input = {
       const k = e.key;
       if (!this.keys.has(k)) this.justPressed.add(k);
       this.keys.add(k);
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ',' '].includes(k)) e.preventDefault();
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ',' ','Shift'].includes(k)) e.preventDefault();
     };
     const up = (e) => {
       const k = e.key;
