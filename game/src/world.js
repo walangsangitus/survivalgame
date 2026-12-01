@@ -95,6 +95,11 @@ export const Player = {
   invincible: 0,
   sprinting: false,
   selectedTool: null, // 'torch' | 'spear' | null
+  anim: 0,          // animation frame (walk/idle)
+  walkFrame: 0,     // current walk phase
+  lastVx: 0,        // last movement x for facing
+  lastVy: 0,        // last movement y for facing
+  damageFlash: 0,   // frames remaining of damage flash
 };
 
 export const Entities = [];
@@ -213,6 +218,7 @@ export function addMessage(text, ttl = 120) {
 export const Tutorial = {
   step: 0, // 0=start, 1=gather wood, 2=craft torch, 3=build campfire, 4=cook, 5=build storage, 6=power, 7=repair radio, 8=evacuate
   completed: new Set(),
+  closed: false, // player can close/reopen tutorial panel
   messages: [
     'Gerakkan dengan WASD. Kumpulkan pohon untuk kayu (tekan E di dekat objek).',
     'Buat Torch: tekan C untuk craft. Butuh 2 kayu.',
@@ -232,6 +238,9 @@ export const Tutorial = {
   },
   isDone() {
     return this.step >= this.messages.length;
+  },
+  toggle() {
+    this.closed = !this.closed;
   },
 };
 
@@ -277,6 +286,10 @@ function spawnAnimal(kind) {
     hp: kind === 'wolf' ? 40 : 20,
     aggro: 0,
     dirChange: 0,
+    anim: 0,
+    walkFrame: 0,
+    lastVx: 0,
+    lastVy: 0,
   };
 }
 
@@ -301,6 +314,18 @@ export function updateWorld(input) {
   // stamina
   if (sprint && len > 0) Player.stamina = Math.max(0, Player.stamina - 0.6);
   else if (Player.stamina < Player.maxStamina) Player.stamina = Math.min(Player.maxStamina, Player.stamina + 0.3);
+
+  // player animation + facing
+  if (len > 0) {
+    Player.anim += 0.25;
+    Player.walkFrame = Math.floor(Player.anim) % 8;
+    Player.lastVx = dx;
+    Player.lastVy = dy;
+  } else {
+    Player.anim = 0;
+    Player.walkFrame = 0;
+  }
+  if (Player.damageFlash > 0) Player.damageFlash--;
 
   // needs
   const mult = World.isNight() ? 0.6 : 1.0;
@@ -339,12 +364,23 @@ export function updateWorld(input) {
     a.x += a.vx; a.y += a.vy;
     a.x = Math.max(16, Math.min(World.width - 16, a.x));
     a.y = Math.max(16, Math.min(World.height - 16, a.y));
+    const alen = Math.hypot(a.vx, a.vy);
+    if (alen > 0.05) {
+      a.anim += 0.2;
+      a.walkFrame = Math.floor(a.anim) % 8;
+      a.lastVx = a.vx / alen;
+      a.lastVy = a.vy / alen;
+    } else {
+      a.anim = 0;
+      a.walkFrame = 0;
+    }
     if (a.dirChange-- <= 0) { a.vx = (rnd() - 0.5) * (a.kind === 'wolf' ? 1.6 : 1.0); a.vy = (rnd() - 0.5) * (a.kind === 'wolf' ? 1.6 : 1.0); a.dirChange = 60 + rnd() * 120; }
     const d = Math.hypot(Player.x - a.x, Player.y - a.y);
     if (d < Player.radius + 12) {
       if (a.kind === 'wolf' && Player.invincible <= 0) {
         Player.health = Math.max(0, Player.health - 0.35);
         Player.invincible = 40;
+        Player.damageFlash = 10;
         addMessage('Serangan serigola!', 60);
       }
       if (a.kind === 'deer' && Player.selectedTool === 'spear' && input.interact) {
@@ -519,6 +555,40 @@ function canPlace(type, bx, by) {
     if (bx < b.x + b.w && bx + TILE > b.x && by < b.y + b.h && by + TILE > b.y) return false;
   }
   return true;
+}
+
+// Returns a short hint string if the player is near an interactable object, else null.
+export function getInteractableHint() {
+  const pr = Player.radius + TILE / 2 + 16;
+  // gatherable
+  for (const t of Trees) {
+    if (Math.hypot(Player.x - t.x, Player.y - t.y) < pr) return 'E: Kumpulkan kayu';
+  }
+  for (const s of Stones) {
+    if (Math.hypot(Player.x - s.x, Player.y - s.y) < pr) return 'E: Kumpulkan batu';
+  }
+  for (const f of FiberPlants) {
+    if (Math.hypot(Player.x - f.x, Player.y - f.y) < pr) return 'E: Kumpulkan serat';
+  }
+  for (const f of FoodPlants) {
+    if (Math.hypot(Player.x - f.x, Player.y - f.y) < pr) return 'E: Kumpulkan makanan';
+  }
+  for (const w of WaterPools) {
+    if (Math.hypot(Player.x - (w.x + w.w / 2), Player.y - (w.y + w.h / 2)) < pr) return 'E: Ambil air';
+  }
+  // buildings (toggle/use)
+  for (const b of Buildings) {
+    if (Math.hypot(Player.x - (b.x + b.w / 2), Player.y - (b.y + b.h / 2)) < pr + 16) {
+      if (b.type === 'campfire') return b.on ? 'E: Matikan api unggun' : 'E: Nyalakan api unggun';
+      if (b.type === 'lamp') return b.on ? 'E: Matikan lampu' : 'E: Nyalakan lampu';
+      if (b.type === 'workbench') return b.on ? 'E: Matikan workbench' : 'E: Nyalakan workbench';
+      if (b.type === 'radio') {
+        if (Inventory.has('component', 5)) return 'E: Perbaiki radio';
+        return 'E: Butuh 5 komponen untuk radio';
+      }
+    }
+  }
+  return null;
 }
 
 function advanceTutorial() {

@@ -61,6 +61,11 @@ function frame(now) {
     handleInteract(Input);
   }
 
+  // toggle tutorial (T key)
+  if (Input.tutorialToggle && !Tutorial.isDone()) {
+    Tutorial.toggle();
+  }
+
   updateWorld(Input);
   render(ctx, canvas.width, canvas.height);
 

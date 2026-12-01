@@ -8,13 +8,14 @@ export const Input = {
   interact: false,
   craft: false,
   slot: null,
+  tutorialToggle: false,
 
   start(canvas) {
     const down = (e) => {
       const k = e.key;
       if (!this.keys.has(k)) this.justPressed.add(k);
       this.keys.add(k);
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ',' ','Shift'].includes(k)) e.preventDefault();
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ',' ','Shift','t'].includes(k)) e.preventDefault();
     };
     const up = (e) => {
       const k = e.key;
@@ -39,11 +40,13 @@ export const Input = {
     const interactKeys = new Set([' ', 'Enter']);
     const craftKeys = new Set(['c', 'C']);
     const slotKeys = new Set(['1','2','3','4']);
+    const tutorialKeys = new Set(['t', 'T']);
 
     for (const k of this.keys) {
       if (interactKeys.has(k) && this.justPressed.has(k)) this.interact = true;
       if (craftKeys.has(k) && this.justPressed.has(k)) this.craft = true;
       if (slotKeys.has(k) && this.justPressed.has(k)) this.slot = Number(k);
+      if (tutorialKeys.has(k) && this.justPressed.has(k)) this.tutorialToggle = true;
     }
   },
 
