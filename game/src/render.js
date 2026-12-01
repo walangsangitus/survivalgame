@@ -97,13 +97,23 @@ export function render(ctx, w, h) {
   const light = World.lightLevel();
   const night = World.isNight();
 
-  // ---- SKY & GROUND ----
-  const sky = night ? '#121a26' : '#6a9edb';
-  const ground = night ? '#2c3a3a' : '#7fb06f';
+  // ---- PALETTE (nature harmony, value contrast for readability) ----
+  const SKY = night ? '#121a26' : '#6a9edb';
+  const GROUND = night ? '#2c3a3a' : '#7fb06f';
+  const GROUND_DARK = night ? '#223030' : '#6a9a5f';
+  const WATER_DAY = '#4a90d9';
+  const WATER_NIGHT = '#1e3a5a';
+  const TREE_TRUNK = '#7d5a3f';
+  const TREE_TRUNK_NIGHT = '#4a5a4a';
+  const TREE_LEAF = '#6fa86f';
+  const TREE_LEAF_NIGHT = '#354a3a';
+  const STONE = '#a0a8b0';
+  const STONE_NIGHT = '#6a727a';
 
-  ctx.fillStyle = sky;
+  // ---- SKY & GROUND ----
+  ctx.fillStyle = SKY;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = ground;
+  ctx.fillStyle = GROUND;
   ctx.fillRect(0, h * 0.52, w, h * 0.48);
 
   // sun / moon
@@ -121,8 +131,8 @@ export function render(ctx, w, h) {
   // ---- WATER POOLS ----
   for (const p of WaterPools) {
     const grad = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h);
-    grad.addColorStop(0, night ? '#1e3a5a' : '#3a7ec9');
-    grad.addColorStop(1, night ? '#2d4a6e' : '#4a90d9');
+    grad.addColorStop(0, night ? WATER_NIGHT : WATER_DAY);
+    grad.addColorStop(1, night ? '#2d4a6e' : '#5aa0e9');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.ellipse(p.x + p.w / 2, p.y + p.h / 2, p.w / 2, p.h / 2, 0, 0, Math.PI * 2);
@@ -132,19 +142,20 @@ export function render(ctx, w, h) {
     ctx.stroke();
   }
 
-  // ---- GROUND VARIATION (subtle terrain patches) ----
+  // ---- GROUND VARIATION (subtle terrain patches, consistent scale) ----
   ctx.fillStyle = night ? 'rgba(60, 70, 60, 0.5)' : 'rgba(120, 160, 100, 0.15)';
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     const gx = ((i * 137) % World.width);
     const gy = ((i * 97) % World.height);
+    const r = 25 + (i * 5) % 25;
     ctx.beginPath();
-    ctx.arc(gx, gy, 30 + (i * 7) % 20, 0, Math.PI * 2);
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // ---- STONES ----
   for (const s of Stones) {
-    ctx.fillStyle = night ? '#6a727a' : '#a0a8b0';
+    ctx.fillStyle = night ? STONE_NIGHT : STONE;
     ctx.beginPath();
     ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
     ctx.fill();
@@ -159,12 +170,20 @@ export function render(ctx, w, h) {
 
   // ---- TREES ----
   for (const t of Trees) {
-    ctx.fillStyle = night ? '#4a5a4a' : '#7d5a3f';
+    // trunk (consistent with TILE scale)
+    ctx.fillStyle = night ? TREE_TRUNK_NIGHT : TREE_TRUNK;
     ctx.fillRect(t.x - 5, t.y - 22, 10, 26);
-    ctx.fillStyle = night ? '#354a3a' : '#6fa86f';
+    // foliage
+    ctx.fillStyle = night ? TREE_LEAF_NIGHT : TREE_LEAF;
     ctx.beginPath();
     ctx.arc(t.x, t.y - 24, 22, 0, Math.PI * 2);
     ctx.fill();
+    // foliage highlight (top-left light source)
+    ctx.fillStyle = night ? 'rgba(100,140,100,0.3)' : 'rgba(140,180,120,0.4)';
+    ctx.beginPath();
+    ctx.arc(t.x - 6, t.y - 30, 10, 0, Math.PI * 2);
+    ctx.fill();
+    // damage bar if being chopped
     if (t.hp < 3) {
       ctx.fillStyle = '#000';
       ctx.fillRect(t.x - 14, t.y - 30, 28, 5);
@@ -185,7 +204,6 @@ export function render(ctx, w, h) {
     ctx.fillStyle = '#3e7c3f';
     ctx.fillRect(f.x - 2, f.y - 10, 4, 10);
   }
-
   // ---- ANIMALS ----
   for (const a of Animals) {
     const wolfAggro = a.kind === 'wolf' && Math.hypot(Player.x - a.x, Player.y - a.y) < 260;
