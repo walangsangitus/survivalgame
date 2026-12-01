@@ -234,10 +234,16 @@ export const Tutorial = {
   },
 };
 
+// World init ----
+let seed = 0x9e3779b9;
+const rnd = () => {
+  seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+  return (seed >>> 0) / 0xffffffff;
+};
+
 export function initWorld() {
   Inventory.items.clear();
   Inventory.capacity = 12;
-  Resources.wood = 0; Resources.stone = 0; Resources.fiber = 0; Resources.component = 0; Resources.fuel = 0;
   Player.x = WORLD_W * TILE / 2; Player.y = WORLD_H * TILE / 2;
   Player.health = 100; Player.hunger = 100; Player.thirst = 100; Player.stamina = 100;
   Entities.length = 0; Trees.length = 0; Stones.length = 0; FiberPlants.length = 0;
