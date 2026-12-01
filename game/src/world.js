@@ -272,6 +272,31 @@ export function initWorld() {
   for (let i = 0; i < 5; i++) WaterPools.push({ x: (rnd() * (WORLD_W - 4) + 2) * TILE, y: (rnd() * (WORLD_H - 4) + 2) * TILE, w: TILE * 2 + rnd() * TILE, h: TILE + rnd() * TILE / 2 });
   for (let i = 0; i < 4; i++) Animals.push(spawnAnimal('deer'));
   for (let i = 0; i < 2; i++) Animals.push(spawnAnimal('wolf'));
+  // ---- Spawn area: clear a radius around player start so spawn is readable ----
+  const spawnX = WORLD_W * TILE / 2;
+  const spawnY = WORLD_H * TILE / 2;
+  const spawnClearRadius = 3 * TILE;
+  for (let i = Trees.length - 1; i >= 0; i--) {
+    if (Math.hypot(Trees[i].x - spawnX, Trees[i].y - spawnY) < spawnClearRadius) Trees.splice(i, 1);
+  }
+  for (let i = Stones.length - 1; i >= 0; i--) {
+    if (Math.hypot(Stones[i].x - spawnX, Stones[i].y - spawnY) < spawnClearRadius) Stones.splice(i, 1);
+  }
+  for (let i = WaterPools.length - 1; i >= 0; i--) {
+    const cx = WaterPools[i].x + WaterPools[i].w / 2;
+    const cy = WaterPools[i].y + WaterPools[i].h / 2;
+    if (Math.hypot(cx - spawnX, cy - spawnY) < spawnClearRadius + 20) WaterPools.splice(i, 1);
+  }
+  // Place 2-3 trees at gathering distance for immediate visual context + first wood
+  const treeDirs = [[1, 0], [0, 1], [-1, 0]];
+  for (let i = 0; i < 2; i++) {
+    const d = treeDirs[i];
+    Trees.push({
+      x: spawnX + d[0] * 3 * TILE,
+      y: spawnY + d[1] * 3 * TILE,
+      hp: 3,
+    });
+  }
   // radio at center
   Buildings.push({ id: 'radio', type: 'radio', x: (WORLD_W / 2) * TILE, y: (WORLD_H / 2) * TILE, w: 24, h: 24, hp: 0 });
 }
