@@ -1,0 +1,63 @@
+// Wilderness Survival - input handling (authored by the agent).
+// Keyboard: arrow keys / WASD move, Space interacts / crafts, 1-4 quick slots.
+
+export const Input = {
+  keys: new Set(),
+  justPressed: new Set(),
+  justReleased: new Set(),
+  interact: false,
+  craft: false,
+  slot: null,
+
+  start(canvas) {
+    const down = (e) => {
+      const k = e.key;
+      if (!this.keys.has(k)) this.justPressed.add(k);
+      this.keys.add(k);
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ',' '].includes(k)) e.preventDefault();
+    };
+    const up = (e) => {
+      const k = e.key;
+      this.keys.delete(k);
+      this.justReleased.add(k);
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    canvas.addEventListener('keydown', down);
+    canvas.addEventListener('keyup', up);
+    canvas.tabIndex = 0;
+    canvas.focus();
+  },
+
+  tick() {
+    this.justPressed.clear();
+    this.justReleased.clear();
+    this.interact = false;
+    this.craft = false;
+    this.slot = null;
+
+    const interactKeys = new Set([' ', 'Enter']);
+    const craftKeys = new Set(['c', 'C']);
+    const slotKeys = new Set(['1','2','3','4']);
+
+    for (const k of this.keys) {
+      if (interactKeys.has(k) && this.justPressed.has(k)) this.interact = true;
+      if (craftKeys.has(k) && this.justPressed.has(k)) this.craft = true;
+      if (slotKeys.has(k) && this.justPressed.has(k)) this.slot = Number(k);
+    }
+  },
+
+  dx() {
+    let x = 0;
+    if (this.keys.has('ArrowLeft') || this.keys.has('a') || this.keys.has('A')) x -= 1;
+    if (this.keys.has('ArrowRight') || this.keys.has('d') || this.keys.has('D')) x += 1;
+    return x;
+  },
+
+  dy() {
+    let y = 0;
+    if (this.keys.has('ArrowUp') || this.keys.has('w') || this.keys.has('W')) y -= 1;
+    if (this.keys.has('ArrowDown') || this.keys.has('s') || this.keys.has('S')) y += 1;
+    return y;
+  },
+};
