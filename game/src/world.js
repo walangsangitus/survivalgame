@@ -461,8 +461,9 @@ function handleInteract() {
     const by = Math.round(Player.y / TILE) * TILE;
     if (canPlace(type, bx, by)) {
       const recipe = Crafting.recipes.find((r) => r.gives[held]);
-      if (recipe && Crafting.canCraft(recipe.id)) {
-        Crafting.craft(recipe.id);
+      if (recipe) {
+        // Resources were already paid when the build item was crafted (Crafting.craft).
+        // Just consume the hotbar slot and place the building; do not re-check Crafting.canCraft.
         Hotbar.set(Hotbar.selected, null);
         const id = 'b_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
         Buildings.push({ id, type, x: bx, y: by, w: TILE, h: TILE, hp: 100, on: false, fuel: type === 'campfire' ? 100 : 0, progress: 0 });

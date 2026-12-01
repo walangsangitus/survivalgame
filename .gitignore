@@ -2,6 +2,7 @@ kit/
 prompt-opening.txt
 .env
 research-and-feature-brief.md
+transcripts.tar.gz
 *.db
 *.db-shm
 *.db-wal

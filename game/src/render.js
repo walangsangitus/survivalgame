@@ -1,6 +1,9 @@
 // Wilderness Survival - rendering (authored by the agent).
 // Canvas 2D: world, player, animals, resources, UI, day/night overlay.
 
+import { World, Player, Inventory, Hotbar, Buildings, Power, Progression, Tutorial, Entities, Trees, Stones, FiberPlants, FoodPlants, WaterPools, Animals, Messages, addMessage } from './world.js';
+import { Input } from './input.js';
+
 export function initRender(ctx) {
   // nothing to preload: pure shapes and colors
 }

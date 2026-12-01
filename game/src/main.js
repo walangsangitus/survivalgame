@@ -2,7 +2,7 @@
 // Reads input, updates world, renders frame. Pure ES module, no network.
 
 import { Input } from './input.js';
-import { World, Player, Inventory, Hotbar, Buildings, Crafting, Cooking, Power, Progression, Tutorial, Entities, Trees, Stones, FiberPlants, FoodPlants, WaterPools, Animals, Messages, initWorld, updateWorld } from './world.js';
+import { World, Player, Inventory, Hotbar, Buildings, Crafting, Cooking, Power, Progression, Tutorial, Entities, Trees, Stones, FiberPlants, FoodPlants, WaterPools, Animals, Messages, addMessage, initWorld, updateWorld } from './world.js';
 import { initRender, render } from './render.js';
 import { initEntities, handleCraft } from './entities.js';
 
@@ -42,12 +42,12 @@ function frame(now) {
     const item = Hotbar.get(Hotbar.selected);
     if (item === 'torch' || item === 'spear') {
       Player.selectedTool = item;
-      addMessageUi(`Dipesan: ${item === 'torch' ? 'Torch' : 'Spear'}.`);
+      addMessage(`Dipesan: ${item === 'torch' ? 'Torch' : 'Spear'}.`);
     } else if (item && item.startsWith('build:')) {
-      addMessageUi(`Slot bangunan: ${item.slice(6)}.`);
+      addMessage(`Slot bangunan: ${item.slice(6)}.`);
     } else {
       Player.selectedTool = null;
-      addMessageUi('Slot kosong.');
+      addMessage('Slot kosong.');
     }
   }
 
@@ -87,8 +87,3 @@ window.addEventListener('keydown', (e) => {
     }
   }
 });
-
-function addMessageUi(text) {
-  // reuse world addMessage via module scope is not exported here; keep minimal UI hint in status only
-  status.textContent += ` | ${text}`;
-}
