@@ -1,52 +1,118 @@
 // Wilderness Survival - rendering (authored by the agent).
 // Canvas 2D: world, player, animals, resources, buildings, UI, day/night overlay.
+// Sprite assets (PIL-generated PNG, transparent) loaded from game/assets/.
 
-import { World, Player, Inventory, Hotbar, Buildings, Power, Progression, Tutorial, Trees, Stones, FiberPlants, FoodPlants, WaterPools, Animals, Messages, addMessage, getInteractableHint } from './world.js';
+import { World, Player, Inventory, Hotbar, Buildings, Power, Progression, Tutorial, Trees, Stones, FiberPlants, FoodPlants, WaterPools, Animals, Messages, addMessage, getInteractableHint, distance, Layout, Components } from './world.js';
 import { Input } from './input.js';
 
-export function initRender(ctx) {
-  // nothing to preload: pure shapes and colors
+// ---- Sprite assets (loaded lazily, transparent PNG) ----
+const IMG = {};
+let imagesReady = false;
+const SPRITE_NAMES = ['spr_tree_oak', 'spr_tree_pine', 'spr_stone_field', 'spr_player_idle_0', 'spr_player_walk_1', 'spr_effect_campfire', 'spr_building_radio'];
+let imageLoadError = null;
+
+export function imagesLoaded() {
+  return imagesReady;
 }
 
-/** Draw a humanoid silhouette: head, body, arms, legs, facing direction. */
+export function imageLoadErrorMsg() {
+  return imageLoadError;
+}
+
+export function initRender(ctx) {
+  let loaded = 0;
+  for (const n of SPRITE_NAMES) {
+    IMG[n] = new Image();
+    IMG[n].src = `./assets/${n}.png`;
+    IMG[n].onload = () => {
+      loaded++;
+      if (loaded === SPRITE_NAMES.length) imagesReady = true;
+    };
+    IMG[n].onerror = () => {
+      imageLoadError = 'Gagal memuat aset: ./assets/' + n + '.png';
+      console.warn('[render] ' + imageLoadError);
+      loaded++;
+      if (loaded === SPRITE_NAMES.length) imagesReady = true;
+    };
+  }
+}
+
+/** Draw an illustrated humanoid: head with hair, jacketed body, arms, legs, facing direction, walk cycle. */
 function drawHumanoid(ctx, x, y, facingX, facingY, walkFrame, flash) {
+  const f = flash > 0;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(facingX >= 0 ? 1 : -1, 1);
 
-  // shadow
+  // body bob during walk
+  const bob = walkFrame > 0 ? Math.abs(Math.sin((walkFrame / 8) * Math.PI * 2)) * 2 : 0;
+  ctx.translate(0, -bob);
+
+  // ---- contact shadow under feet ----
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
-  ctx.ellipse(0, 16, 10, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 17, 10, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // legs (simple walking animation)
-  const legOffset = walkFrame > 0 ? Math.sin((walkFrame / 8) * Math.PI * 2) * 4 : 0;
-  ctx.fillStyle = flash > 0 ? '#ff9999' : '#5a4a3a';
-  ctx.fillRect(-6, 8 + legOffset, 4, 10);
-  ctx.fillRect(2, 8 - legOffset, 4, 10);
+  // ---- legs (pants) ----
+  const legSwing = walkFrame > 0 ? Math.sin((walkFrame / 8) * Math.PI * 2) * 5 : 0;
+  ctx.fillStyle = f ? '#ff9999' : '#4a3a32';
+  ctx.fillRect(-6, 11 - bob + legSwing, 5, 11);
+  ctx.fillRect(1, 11 - bob - legSwing, 5, 11);
+  // boots
+  ctx.fillStyle = f ? '#ff9999' : '#2a2222';
+  ctx.fillRect(-6, 21 - bob + legSwing, 5, 4);
+  ctx.fillRect(1, 21 - bob - legSwing, 5, 4);
 
-  // body
-  ctx.fillStyle = flash > 0 ? '#ff9999' : '#c0a080';
-  ctx.fillRect(-8, -4, 16, 10);
-
-  // arms
-  const armOffset = walkFrame > 0 ? Math.cos((walkFrame / 8) * Math.PI * 2) * 3 : 0;
-  ctx.fillStyle = flash > 0 ? '#ff9999' : '#c0a080';
-  ctx.fillRect(-12, -2 + armOffset, 6, 5);
-  ctx.fillRect(6, -2 - armOffset, 6, 5);
-
-  // head
-  ctx.fillStyle = flash > 0 ? '#ff9999' : '#e0b090';
+  // ---- body (jacket) ----
+  ctx.fillStyle = f ? '#ff9999' : '#b08d6e';
   ctx.beginPath();
-  ctx.arc(0, -10, 7, 0, Math.PI * 2);
+  ctx.moveTo(-10, -4);
+  ctx.lineTo(-10, 7);
+  ctx.lineTo(-4, 9);
+  ctx.lineTo(4, 9);
+  ctx.lineTo(10, 7);
+  ctx.lineTo(10, -4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = f ? '#ff9999' : '#5a4a3a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // collar
+  ctx.fillStyle = f ? '#ff9999' : '#8d6e4f';
+  ctx.beginPath();
+  ctx.moveTo(-6, -4);
+  ctx.lineTo(0, -9);
+  ctx.lineTo(6, -4);
+  ctx.closePath();
   ctx.fill();
 
+  // ---- arms ----
+  const armSwing = walkFrame > 0 ? Math.cos((walkFrame / 8) * Math.PI * 2) * 4 : 0;
+  ctx.fillStyle = f ? '#ff9999' : '#e0b090';
+  ctx.fillRect(-13, -1 + armSwing, 7, 5);
+  ctx.fillRect(6, -1 - armSwing, 7, 5);
+  // hands
+  ctx.fillStyle = f ? '#ff9999' : '#c0a080';
+  ctx.fillRect(-13, 3 + armSwing, 4, 4);
+  ctx.fillRect(6, 3 - armSwing, 4, 4);
+
+  // ---- head ----
+  ctx.fillStyle = f ? '#ff9999' : '#e0b090';
+  ctx.beginPath();
+  ctx.arc(0, -11, 8, 0, Math.PI * 2);
+  ctx.fill();
+  // hair (top of head)
+  ctx.fillStyle = f ? '#ff9999' : '#3e2723';
+  ctx.beginPath();
+  ctx.arc(0, -13, 8, 0, Math.PI);
+  ctx.fill();
   // eyes (facing direction)
   ctx.fillStyle = '#000';
   const eyeX = facingX >= 0 ? 3 : -3;
-  ctx.fillRect(eyeX - 1, -11, 2, 2);
-  ctx.fillRect(eyeX - 1, -9, 2, 2);
+  ctx.fillRect(eyeX - 1, -12, 2, 2);
+  ctx.fillRect(eyeX - 1, -10, 2, 2);
 
   ctx.restore();
 }
@@ -93,22 +159,159 @@ function drawAnimal(ctx, a, walkFrame, flash) {
   ctx.restore();
 }
 
+/** Contact shadow directly under object base (dark ellipse). */
+function drawContactShadow(ctx, x, y, w, h) {
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, w / 2, h / 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Drop shadow offset bottom-right (consistent light from top-left). */
+function drawDropShadow(ctx, x, y, w, h, ox, oy) {
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(x + ox, y + oy, w / 2, h / 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Pine tree: tall thin trunk, layered triangular foliage. */
+function drawTreePine(ctx, x, y, night) {
+  if (!imagesReady || !IMG.tree_pine) return;
+  // anchor di alas pohon (center x, base y)
+  const cx = x;
+  const cy = y;
+  ctx.drawImage(IMG.tree_pine, cx - IMG.tree_pine.width / 2, cy - IMG.tree_pine.height);
+}
+
+/** Oak tree: gambar dari sprite PNG. */
+function drawTreeOak(ctx, x, y, night) {
+  if (!imagesReady || !IMG.tree_oak) return;
+  const cx = x;
+  const cy = y;
+  ctx.drawImage(IMG.tree_oak, cx - IMG.tree_oak.width / 2, cy - IMG.tree_oak.height);
+}
+
+/** Tree stump: cut trunk with rings. */
+function drawStump(ctx, x, y, night) {
+  const w = 18, h = 12;
+  ctx.fillStyle = night ? '#5a6a5a' : '#7d5a3f';
+  ctx.fillRect(x - w / 2, y - h, w, h);
+  ctx.strokeStyle = night ? '#3a424a' : '#5a4a3a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x - w / 2, y - h, w, h);
+  // rings
+  ctx.strokeStyle = night ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1;
+  for (let r = 4; r < w / 2 - 2; r += 4) {
+    ctx.beginPath();
+    ctx.arc(x, y - h / 2, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  drawContactShadow(ctx, x, y + 2, w, 6);
+}
+
+/** Grass clump: tufts of grass. */
+function drawGrassClump(ctx, x, y, night) {
+  const grassColor = night ? '#3a4a3a' : '#5a8a5a';
+  ctx.fillStyle = grassColor;
+  for (let i = 0; i < 5; i++) {
+    const dx = ((i * 17) % 7) - 3;
+    const dy = y - 4 - (i % 2) * 2;
+    ctx.fillRect(x + dx, dy, 2, 6 + (i % 3));
+  }
+  drawContactShadow(ctx, x, y + 2, 10, 4);
+}
+
+/** Jalur tanah: rantai elips sepanjang waypoint (deterministik, tanpa random per frame). */
+function drawDirtPath(ctx, pts, halfW, night) {
+  const col = night ? '#4a4238' : '#a08a62';
+  ctx.fillStyle = col;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const steps = Math.max(2, Math.ceil(distance(a.x, a.y, b.x, b.y) / 12));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      ctx.beginPath();
+      ctx.ellipse(x, y, halfW, halfW * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** Field rock: small flat stone on ground. */
+function drawFieldRock(ctx, x, y, night) {
+  const r = 5 + ((x * 7 + y * 11) % 5);
+  ctx.fillStyle = night ? '#6a727a' : '#a0a8b0';
+  ctx.beginPath();
+  ctx.moveTo(x + r * 0.3, y - r * 0.6);
+  ctx.lineTo(x + r * 0.8, y - r * 0.1);
+  ctx.lineTo(x + r * 0.6, y + r * 0.4);
+  ctx.lineTo(x - r * 0.1, y + r * 0.7);
+  ctx.lineTo(x - r * 0.8, y + r * 0.2);
+  ctx.lineTo(x - r * 0.5, y - r * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = night ? '#4a525a' : '#7a828a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  drawContactShadow(ctx, x, y + r * 0.5, r * 2, 5);
+}
+
+/** Food bush: round bush with berry dots when ripe. */
+function drawFoodBush(ctx, x, y, ripe, night) {
+  const bushColor = night ? '#3a4a3a' : '#5a8a5a';
+  const berryColor = ripe ? '#e85d75' : '#7cb342';
+
+  // drop shadow
+  drawDropShadow(ctx, x, y, 22, 14, 4, 6);
+
+  // bush body
+  ctx.fillStyle = bushColor;
+  ctx.beginPath();
+  ctx.arc(x - 6, y, 9, 0, Math.PI * 2);
+  ctx.arc(x + 6, y, 9, 0, Math.PI * 2);
+  ctx.arc(x, y - 6, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = night ? '#2a322a' : '#3a5a3a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // berries
+  ctx.fillStyle = berryColor;
+  for (let i = 0; i < 5; i++) {
+    const bx = x + ((i * 13) % 9) - 4;
+    const by = y + ((i * 7) % 9) - 4;
+    ctx.beginPath();
+    ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // stem
+  ctx.fillStyle = night ? '#3a4a3a' : '#3e5a3e';
+  ctx.fillRect(x - 1, y - 10, 2, 6);
+
+  drawContactShadow(ctx, x, y + 8, 20, 6);
+}
+
 export function render(ctx, w, h) {
   const light = World.lightLevel();
   const night = World.isNight();
 
   // ---- PALETTE (nature harmony, value contrast for readability) ----
   const SKY = night ? '#1e2a3a' : '#6a9edb';
-  const GROUND = night ? '#3a4a4a' : '#7fb06f';
-  const GROUND_DARK = night ? '#223030' : '#6a9a5f';
+  const GROUND = night ? '#4a5a5a' : '#7fb06f';
+  const GROUND_DARK = night ? '#324040' : '#6a9a5f';
   const WATER_DAY = '#4a90d9';
-  const WATER_NIGHT = '#1e3a5a';
+  const WATER_NIGHT = '#2a4a6a';
   const TREE_TRUNK = '#7d5a3f';
-  const TREE_TRUNK_NIGHT = '#4a5a4a';
+  const TREE_TRUNK_NIGHT = '#5a6a5a';
   const TREE_LEAF = '#6fa86f';
-  const TREE_LEAF_NIGHT = '#354a3a';
+  const TREE_LEAF_NIGHT = '#4a5a4a';
   const STONE = '#a0a8b0';
-  const STONE_NIGHT = '#6a727a';
+  const STONE_NIGHT = '#7a828a';
 
   // ---- SKY & GROUND ----
   ctx.fillStyle = GROUND;
@@ -119,32 +322,63 @@ export function render(ctx, w, h) {
 
   // ambient night tint (subtle, keeps world readable)
   if (night) {
-    ctx.fillStyle = 'rgba(10, 16, 30, 0.30)';
+    ctx.fillStyle = 'rgba(10, 16, 30, 0.20)';
     ctx.fillRect(0, 0, w, h);
-    // stars
-    ctx.fillStyle = '#ffffff';
-    for (let si = 0; si < 30; si++) {
-      const sx = ((si * 97) % w);
-      const sy = ((si * 53) % (h * 0.52));
-      const a = 0.3 + (si % 7) * 0.1;
-      ctx.globalAlpha = a;
-      ctx.fillRect(sx, sy, 1, 1);
-    }
-    ctx.globalAlpha = 1;
   }
 
-  // ---- WATER POOLS ----
+  // ---- CLEARING MARKAS + JALUR TANAH (deterministik, di bawah objek) ----
+  ctx.fillStyle = night ? '#453d33' : '#93805c';
+  ctx.beginPath();
+  ctx.ellipse(Layout.spawn.x, Layout.spawn.y, 120, 96, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = night ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.10)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  drawDirtPath(ctx, Layout.pathForest, 16, night);
+  drawDirtPath(ctx, Layout.pathWater, 16, night);
+
+  // ---- WATER POOLS (organic edge with sand transition) ----
   for (const p of WaterPools) {
-    const grad = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h);
-    grad.addColorStop(0, night ? WATER_NIGHT : WATER_DAY);
-    grad.addColorStop(1, night ? '#2d4a6e' : '#5aa0e9');
-    ctx.fillStyle = grad;
+    const cx = p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
+    const rx = p.w / 2;
+    const ry = p.h / 2;
+
+    // sand transition ring around water
+    ctx.fillStyle = night ? '#5a6a5a' : '#b39a70';
     ctx.beginPath();
-    ctx.ellipse(p.x + p.w / 2, p.y + p.h / 2, p.w / 2, p.h / 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, rx + 8, ry + 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // water body: irregular organic shape using multiple arcs
+    const waterGrad = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h);
+    waterGrad.addColorStop(0, night ? WATER_NIGHT : WATER_DAY);
+    waterGrad.addColorStop(1, night ? '#2d4a6e' : '#5aa0e9');
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    // draw irregular blob with 8 control points around center
+    const points = 8;
+    for (let i = 0; i <= points; i++) {
+      const angle = (i / points) * Math.PI * 2;
+      const variance = 1 + 0.15 * Math.sin(i * 2.3 + (p.x * 0.01));
+      const px = cx + Math.cos(angle) * rx * variance;
+      const py = cy + Math.sin(angle) * ry * variance * 0.85;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = night ? '#4a6a8a' : '#6ea8d9';
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // water highlight (top-left)
+    ctx.fillStyle = night ? 'rgba(200,220,240,0.15)' : 'rgba(255,255,255,0.2)';
+    ctx.beginPath();
+    ctx.arc(cx - rx * 0.3, cy - ry * 0.3, rx * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawContactShadow(ctx, cx, cy + ry + 2, rx * 1.5, 6);
   }
 
   // ---- GROUND VARIATION (subtle terrain patches, consistent scale) ----
@@ -158,74 +392,66 @@ export function render(ctx, w, h) {
     ctx.fill();
   }
 
-  // ---- STONES ----
+  // ---- STONES (sprite PNG, shadow baked di dalam) ----
   for (const s of Stones) {
-    // organic stone shape from position seed
-    const ss = Math.abs((s.x * 11 + s.y * 17) % 100) / 100;
-    const r = 6 + (ss * 5) | 0;
-    const bx = s.x + (ss * 0.3 - 0.15) * 8;
-    const by = s.y + ((1 - ss) * 0.3 - 0.15) * 8;
-    ctx.fillStyle = night ? STONE_NIGHT : STONE;
-    ctx.beginPath();
-    ctx.moveTo(bx + r * 0.4, by - r * 0.8);
-    ctx.lineTo(bx + r * 0.9, by - r * 0.2);
-    ctx.lineTo(bx + r * 0.7, by + r * 0.4);
-    ctx.lineTo(bx + r * 0.2, by + r * 0.9);
-    ctx.lineTo(bx - r * 0.4, by + r * 0.5);
-    ctx.lineTo(bx - r * 0.8, by - r * 0.1);
-    ctx.lineTo(bx - r * 0.3, by - r * 0.7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = night ? '#3a424a' : '#7a828a';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = night ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.4)';
-    ctx.beginPath();
-    ctx.arc(bx - r * 0.3, by - r * 0.4, r * 0.25, 0, Math.PI * 2);
-    ctx.fill();
+    if (!imagesReady || !IMG.stone_field) continue;
+    ctx.drawImage(IMG.stone_field, s.x - IMG.stone_field.width / 2, s.y - IMG.stone_field.height / 2);
   }
 
-  // ---- TREES ----
-  for (const t of Trees) {
-    // deterministic shape variation from position (no per-frame randomness)
-    const s = Math.abs((t.x * 7 + t.y * 13) % 100) / 100;
-    const trunkW = 8 + (s * 6) | 0;
-    const trunkH = 22 + (s * 10) | 0;
-    const leafR = 18 + (s * 10) | 0;
+  // ---- COMPONENT PICKUPS (puing logam kecil, gather dengan E) ----
+  for (const c of Components) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y + 6, 9, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // badan puing
+    ctx.fillStyle = night ? '#8a6a3a' : '#b08040';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = night ? '#3a322a' : '#5a4222';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // poros tengah (baca sebagai komponen mesin)
+    ctx.fillStyle = night ? '#c8c0b0' : '#e8e0d0';
+    ctx.fillRect(c.x - 1.5, c.y - 5, 3, 10);
+    ctx.fillRect(c.x - 5, c.y - 1.5, 10, 3);
+  }
 
-    // trunk (consistent with TILE scale)
-    ctx.fillStyle = night ? TREE_TRUNK_NIGHT : TREE_TRUNK;
-    ctx.fillRect(t.x - trunkW / 2, t.y - trunkH, trunkW, trunkH);
-    // foliage
-    ctx.fillStyle = night ? TREE_LEAF_NIGHT : TREE_LEAF;
-    ctx.beginPath();
-    ctx.arc(t.x, t.y - trunkH - 6, leafR, 0, Math.PI * 2);
-    ctx.fill();
-    // foliage highlight (top-left light source)
-    ctx.fillStyle = night ? 'rgba(100,140,100,0.3)' : 'rgba(140,180,120,0.4)';
-    ctx.beginPath();
-    ctx.arc(t.x - leafR / 3, t.y - trunkH - 6 - leafR / 3, leafR * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    // damage bar if being chopped
+  // ---- TREES (two types: pine and oak, sorted by base Y via renderables) ----
+  for (const t of Trees) {
+    if (t.type === 'pine') {
+      drawTreePine(ctx, t.x, t.y, night);
+    } else {
+      drawTreeOak(ctx, t.x, t.y, night);
+    }
+    // damage bar if being chopped (above tree)
     if (t.hp < 3) {
       ctx.fillStyle = '#000';
-      ctx.fillRect(t.x - 14, t.y - trunkH - 10, 28, 5);
+      ctx.fillRect(t.x - 14, t.y - 56, 28, 5);
       ctx.fillStyle = '#e0e0e0';
-      ctx.fillRect(t.x - 13, t.y - trunkH - 9, (t.hp / 3) * 26, 3);
+      ctx.fillRect(t.x - 13, t.y - 55, (t.hp / 3) * 26, 3);
     }
   }
 
-  // ---- FOOD PLANTS ----
+  // ---- ENVIRONMENT DETAILS (deterministic, cached by position) ----
+  // Stumps near some trees, grass clumps, field rocks
+  for (let i = 0; i < 12; i++) {
+    const sx = ((i * 137) % World.width);
+    const sy = ((i * 97) % World.height);
+    // skip if too close to a tree or stone
+    let tooClose = false;
+    for (const t of Trees) { if (Math.hypot(sx - t.x, sy - t.y) < 40) { tooClose = true; break; } }
+    for (const s of Stones) { if (Math.hypot(sx - s.x, sy - s.y) < 30) { tooClose = true; break; } }
+    if (tooClose) continue;
+    if (i % 3 === 0) drawStump(ctx, sx, sy, night);
+    else if (i % 3 === 1) drawGrassClump(ctx, sx, sy, night);
+    else drawFieldRock(ctx, sx, sy, night);
+  }
+
+  // ---- FOOD PLANTS (bushes with berries) ----
   for (const f of FoodPlants) {
-    ctx.fillStyle = f.ripe ? '#e85d75' : '#7cb342';
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2e5a2e';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#3e7c3f';
-    ctx.fillRect(f.x - 2, f.y - 10, 4, 10);
+    drawFoodBush(ctx, f.x, f.y, f.ripe, night);
   }
   // ---- ANIMALS ----
   for (const a of Animals) {
@@ -261,25 +487,110 @@ export function render(ctx, w, h) {
       ctx.strokeStyle = '#000';
       ctx.lineWidth = 2;
       ctx.stroke();
+      drawContactShadow(ctx, b.x + b.w / 2, b.y + b.h + 4, b.w, 8);
       // roof line
       ctx.fillStyle = night ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.15)';
       ctx.fillRect(b.x, b.y, b.w, 6);
-      // campfire fuel bar
-      if (b.type === 'campfire' && b.on) {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(b.x, b.y - 7, b.w, 5);
-        ctx.fillStyle = '#ffb74d';
-        ctx.fillRect(b.x + 1, b.y - 6, (b.w - 2) * (b.fuel / 100), 3);
+      // campfire: logs + flames + glow
+      if (b.type === 'campfire') {
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2;
+        const burning = b.on;
+
+        // logs around fire
+        ctx.fillStyle = '#4a3222';
+        ctx.fillRect(cx - 14, cy + 2, 8, 10);
+        ctx.fillRect(cx + 6, cy + 2, 8, 10);
+        ctx.fillRect(cx - 6, cy - 4, 10, 6);
+        ctx.strokeStyle = '#3a2212';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - 14, cy + 2, 8, 10);
+        ctx.strokeRect(cx + 6, cy + 2, 8, 10);
+        ctx.strokeRect(cx - 6, cy - 4, 10, 6);
+
+        if (burning) {
+          // flames (animated by frame)
+          const flamePhase = (World.frame / 10) % 1;
+          const flameH = 18 + Math.sin(flamePhase * Math.PI * 2) * 3;
+          const flameGrad = ctx.createRadialGradient(cx, cy - 10, 0, cx, cy - 10, 22);
+          flameGrad.addColorStop(0, '#ffd54f');
+          flameGrad.addColorStop(0.5, '#ffb74d');
+          flameGrad.addColorStop(1, 'rgba(255,120,0,0)');
+          ctx.fillStyle = flameGrad;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 10 - flameH);
+          ctx.quadraticCurveTo(cx - 8, cy - 14, cx - 10, cy - 6);
+          ctx.quadraticCurveTo(cx - 2, cy - 8, cx, cy - 10 - flameH);
+          ctx.moveTo(cx, cy - 10 - flameH);
+          ctx.quadraticCurveTo(cx + 8, cy - 14, cx + 10, cy - 6);
+          ctx.quadraticCurveTo(cx + 2, cy - 8, cx, cy - 10 - flameH);
+          ctx.fill();
+
+          // inner bright flame
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.arc(cx, cy - 14 - flamePhase * 4, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          // glow around fire
+          const glowGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 70);
+          glowGrad.addColorStop(0, 'rgba(255,180,80,0.35)');
+          glowGrad.addColorStop(0.5, 'rgba(255,180,80,0.15)');
+          glowGrad.addColorStop(1, 'rgba(255,180,80,0)');
+          ctx.fillStyle = glowGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 70, 0, Math.PI * 2);
+          ctx.fill();
+
+          // fuel bar above fire
+          ctx.fillStyle = '#000';
+          ctx.fillRect(b.x, b.y - 7, b.w, 5);
+          ctx.fillStyle = '#ffb74d';
+          ctx.fillRect(b.x + 1, b.y - 6, (b.w - 2) * (b.fuel / 100), 3);
+        }
+
+        drawContactShadow(ctx, cx, cy + 10, b.w, 6);
       }
-      // radio progress
+      // radio as antenna device
       if (b.type === 'radio') {
+        const repaired = Progression.radioHp >= 100;
+        const bodyColor = repaired ? '#4caf50' : '#b04040';
+        const cx = b.x + b.w / 2;
+
+        // body
+        ctx.fillStyle = bodyColor;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+        // antenna: thin mast with tip
+        ctx.strokeStyle = repaired ? '#a5d6a7' : '#ef9a9a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, b.y);
+        ctx.lineTo(cx, b.y - 24);
+        ctx.stroke();
+        ctx.fillStyle = bodyColor;
+        ctx.beginPath();
+        ctx.arc(cx, b.y - 24, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // base feet
+        ctx.fillStyle = '#5d4037';
+        ctx.fillRect(b.x - 4, b.y + b.h, b.w + 8, 6);
+
+        // progress band on body
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(b.x + 4, b.y + 7, b.w - 8, 5);
+        ctx.fillStyle = repaired ? '#a5d6a7' : '#ef9a9a';
+        ctx.fillRect(b.x + 4, b.y + 7, (b.w - 8) * (Progression.radioHp / 100), 5);
+
+        // label above antenna, never covers actor
         ctx.fillStyle = '#fff';
-        ctx.font = '10px sans-serif';
-        ctx.fillText(`Radio ${Math.round(Progression.radioHp)}%`, b.x + 3, b.y + b.h / 2 + 4);
-        ctx.fillStyle = '#333';
-        ctx.fillRect(b.x + 3, b.y + b.h + 4, b.w - 6, 5);
-        ctx.fillStyle = '#4caf50';
-        ctx.fillRect(b.x + 3, b.y + b.h + 4, (b.w - 6) * (Progression.radioHp / 100), 5);
+        ctx.font = '11px bold sans-serif';
+        const label = repaired ? 'Radio siap' : 'Radio rusak';
+        ctx.fillText(label, cx - ctx.measureText(label).width / 2, b.y - 30);
       }
       // lamp glow
       if (glow) {
@@ -336,7 +647,7 @@ export function render(ctx, w, h) {
   }
 
   // ================= HUD (always on top, never darkened) =================
-  const panelX = 12, panelY = 12, panelW = 300, panelH = 180;
+  const panelX = 12, panelY = 12, panelW = 300, panelH = 210;
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.fillRect(panelX, panelY, panelW, panelH);
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -392,10 +703,10 @@ export function render(ctx, w, h) {
   else objective = 'Tujuan: Nyalakan radio dan tunggu evakuasi.';
   ctx.fillText(objective, lx, ly); ly += 18;
 
-  // Controls hint
+  // Controls hint: tetap di dalam panel HUD, baris terakhir
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.font = '11px sans-serif';
-  ctx.fillText('WASD gerak | Shift sprint | E aksi | C craft | 1-4 slot | T tutorial', lx, ly);
+  ctx.fillText('WASD gerak | Shift sprint | Spasi/Enter/E aksi | C craft | 1-4 slot | T tutorial', lx, ly);
 
   // ================= HOTBAR (bottom left) =================
   const slotW = 52, slotH = 52, gap = 8;
@@ -548,7 +859,29 @@ export function render(ctx, w, h) {
 
   // ================= TUTORIAL (small corner panel, closable) =================
   if (!Tutorial.isDone() && !Tutorial.closed) {
-    const tx = 12, ty = h - 200, tw = 300, th = 90;
+    const tx = 12, pad = 12, tw = 300;
+    const textMaxWidth = tw - pad * 2;
+
+    ctx.font = '12px sans-serif';
+    const words = Tutorial.currentText().split(' ');
+    const lines = [];
+    let cur = '';
+    for (const word of words) {
+      const trial = cur ? cur + ' ' + word : word;
+      if (ctx.measureText(trial).width > textMaxWidth && cur) {
+        lines.push(cur);
+        cur = word;
+      } else {
+        cur = trial;
+      }
+    }
+    if (cur) lines.push(cur);
+
+    const lineH = 16;
+    const th = pad * 2 + 24 + lines.length * lineH + 34; // header + lines + footer
+    // Posisikan di kiri atas, tepat di bawah panel HUD (tidak menabrak hotbar di kiri bawah)
+    const ty = panelY + panelH + 12;
+
     ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
     ctx.fillRect(tx, ty, tw, th);
     ctx.strokeStyle = '#ffd54f';
@@ -556,13 +889,17 @@ export function render(ctx, w, h) {
     ctx.strokeRect(tx, ty, tw, th);
     ctx.fillStyle = '#fff';
     ctx.font = '13px bold sans-serif';
-    ctx.fillText('TUTORIAL', tx + 12, ty + 20);
+    ctx.fillText('TUTORIAL', tx + pad, ty + 20);
     ctx.font = '12px sans-serif';
-    ctx.fillText(Tutorial.currentText(), tx + 12, ty + 42);
+    let tyLine = ty + 40;
+    for (const line of lines) {
+      ctx.fillText(line, tx + pad, tyLine);
+      tyLine += lineH;
+    }
     ctx.font = '11px sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText('Tekan T untuk tutup/buka tutorial', tx + 12, ty + 62);
-    ctx.fillText('Langkah ' + (Tutorial.step + 1) + ' dari 8', tx + 12, ty + 78);
+    ctx.fillText('Tekan T untuk tutup/buka tutorial', tx + pad, tyLine + 6);
+    ctx.fillText('Langkah ' + (Tutorial.step + 1) + ' dari 8', tx + pad, tyLine + 22);
   }
 
   // sun / moon indicator (top right corner, HUD layer)

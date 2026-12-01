@@ -1,0 +1,13 @@
+Saya ingin mengerjakan bounty survival game ini:
+https://make.fun/bounty/best-survival-game-20261130-2200
+
+Target: top 10. Hemat budget dan jangan menjanjikan ranking.
+
+JANGAN menulis game dulu. Lakukan pemeriksaan awal:
+1. Buka halaman dan requirements resmi; pastikan kompetisi masih menerima submission. Jika sudah tutup, berhenti.
+2. Periksa Node.js minimal 22.18, Git, dan browser untuk play-test.
+3. Pastikan model/API yang sedang aktif benar-benar bisa menjawab dan menjalankan tools.
+4. Gunakan dokumentasi serta CLI make.fun terbaru untuk memastikan log asli sesi Hermes ini dapat dibundle dan memenuhi aturan transkrip. Persiapan sebelumnya dilakukan di Arena; periksa persyaratan parent-session. Jangan merekonstruksi atau memalsukan log.
+5. Jangan menampilkan API key, mengakses private key wallet, membeli layanan, atau melakukan submission. Saya sendiri yang akan menandatangani.
+
+Laporkan singkat hasil pemeriksaan dan penghalang yang perlu saya putuskan. Jika semua syarat terpenuhi, baru lanjutkan pembangunan game survival original, lengkap, dan offline sesuai kit resmi.

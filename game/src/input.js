@@ -9,19 +9,25 @@ export const Input = {
   craft: false,
   slot: null,
   tutorialToggle: false,
+  lastKeyDown: null,
+  lastKeyUp: null,
 
   start(canvas) {
     const down = (e) => {
       const k = e.key;
+      this.lastKeyDown = k;
       if (!this.keys.has(k)) this.justPressed.add(k);
       this.keys.add(k);
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ',' ','Shift','t'].includes(k)) e.preventDefault();
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ','e','E','Shift','t'].includes(k)) e.preventDefault();
     };
     const up = (e) => {
       const k = e.key;
+      this.lastKeyUp = k;
       this.keys.delete(k);
       this.justReleased.add(k);
     };
+    this._downHandler = down;
+    this._upHandler = up;
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     canvas.addEventListener('keydown', down);
@@ -31,22 +37,29 @@ export const Input = {
   },
 
   tick() {
+    // Snapshot pending edges SEBELUM dibersihkan: satu frame, satu konsumsi.
+    const pressedSnapshot = new Set(this.justPressed);
+
+    // Clear pending edges untuk frame berikutnya; held state di `keys` dipertahankan.
     this.justPressed.clear();
     this.justReleased.clear();
+
     this.interact = false;
     this.craft = false;
     this.slot = null;
+    this.tutorialToggle = false;
 
-    const interactKeys = new Set([' ', 'Enter']);
+    const interactKeys = new Set([' ', 'Enter', 'e', 'E']);
     const craftKeys = new Set(['c', 'C']);
     const slotKeys = new Set(['1','2','3','4']);
     const tutorialKeys = new Set(['t', 'T']);
 
-    for (const k of this.keys) {
-      if (interactKeys.has(k) && this.justPressed.has(k)) this.interact = true;
-      if (craftKeys.has(k) && this.justPressed.has(k)) this.craft = true;
-      if (slotKeys.has(k) && this.justPressed.has(k)) this.slot = Number(k);
-      if (tutorialKeys.has(k) && this.justPressed.has(k)) this.tutorialToggle = true;
+    // Konsumsi dari snapshot, bukan dari set yang sudah dikosongkan.
+    for (const k of pressedSnapshot) {
+      if (interactKeys.has(k)) this.interact = true;
+      if (craftKeys.has(k)) this.craft = true;
+      if (slotKeys.has(k)) this.slot = Number(k);
+      if (tutorialKeys.has(k)) this.tutorialToggle = true;
     }
   },
 

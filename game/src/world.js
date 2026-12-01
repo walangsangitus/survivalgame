@@ -110,6 +110,7 @@ export const FoodPlants = []; // { x, y, ripe, rawFood }
 export const WaterPools = []; // { x, y, w, h }
 export const Animals = []; // { kind: 'wolf'|'deer', x, y, vx, vy, hp, aggro }
 export const Buildings = []; // { id, type, x, y, w, h, hp, on, fuel, progress, ... }
+export const Components = []; // { x, y } pickup komponen radio
 
 // ---- Power network ----
 export const Power = {
@@ -252,15 +253,38 @@ const rnd = () => {
 };
 
 /** Euclidean distance between two points. Replaces repeated Math.hypot calls. */
-const distance = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
+export const distance = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
+
+// ---- Layout dunia: markas, hutan, air, jalur eksplorasi (deterministik) ----
+const mkPath = (from, to, bend, n = 7) => Array.from({ length: n }, (_, i) => {
+  const t = i / (n - 1);
+  return {
+    x: from.x + (to.x - from.x) * t + Math.sin(t * Math.PI) * bend,
+    y: from.y + (to.y - from.y) * t + Math.cos(t * Math.PI) * bend * 0.6,
+  };
+});
+
+export const Layout = (() => {
+  const spawn = { x: WORLD_W * TILE / 2, y: WORLD_H * TILE / 2 };
+  const forest = { x: (WORLD_W - 7) * TILE, y: WORLD_H * TILE / 2 };
+  const water = { x: 6 * TILE, y: 14 * TILE }; // pusat kolam deterministik
+  const waterEdge = { x: water.x + 62, y: water.y }; // jalur berhenti di tepi kolam
+  return {
+    spawn, forest, water,
+    pathForest: mkPath(spawn, forest, 24),
+    pathWater: mkPath(spawn, waterEdge, 24),
+  };
+})();
 
 export function initWorld() {
+  seed = 0x9e3779b9; // reset generator agar setiap restart menghasilkan layout deterministik sama
   Inventory.items.clear();
   Inventory.capacity = 12;
   Player.x = WORLD_W * TILE / 2; Player.y = WORLD_H * TILE / 2;
   Player.health = 100; Player.hunger = 100; Player.thirst = 100; Player.stamina = 100;
   Entities.length = 0; Trees.length = 0; Stones.length = 0; FiberPlants.length = 0;
   FoodPlants.length = 0; WaterPools.length = 0; Animals.length = 0; Buildings.length = 0;
+  Components.length = 0;
   Hotbar.items = [null, null, null, null]; Hotbar.selected = 0;
   Power.devicesOn = new Set();
   Progression.stage = 'tutorial'; Progression.radioHp = 0; Progression.evacuating = false; Progression.escaped = false;
@@ -268,11 +292,23 @@ export function initWorld() {
   Tutorial.step = 0; Tutorial.completed = new Set();
   Messages.length = 0;
 
-  for (let i = 0; i < 26; i++) Trees.push({ x: (rnd() * (WORLD_W - 2) + 1) * TILE, y: (rnd() * (WORLD_H - 2) + 1) * TILE, hp: 3 });
+  // Pohon di kluster hutan (satu sisi peta, tujuan eksplorasi dari markas)
+  for (let i = 0; i < 12; i++) {
+    const fx = Layout.forest.x + (rnd() - 0.5) * 5 * TILE;
+    const fy = Layout.forest.y + (rnd() - 0.5) * 5 * TILE;
+    Trees.push({ x: fx, y: fy, hp: 3, type: i % 2 === 0 ? 'pine' : 'oak' });
+  }
+
+  // Pohon acak di seluruh peta (sumber luas)
+  for (let i = 0; i < 14; i++) {
+    Trees.push({ x: (rnd() * (WORLD_W - 2) + 1) * TILE, y: (rnd() * (WORLD_H - 2) + 1) * TILE, hp: 3, type: i % 2 === 0 ? 'pine' : 'oak' });
+  }
   for (let i = 0; i < 14; i++) Stones.push({ x: (rnd() * (WORLD_W - 2) + 1) * TILE, y: (rnd() * (WORLD_H - 2) + 1) * TILE });
   for (let i = 0; i < 10; i++) FiberPlants.push({ x: (rnd() * (WORLD_W - 2) + 1) * TILE, y: (rnd() * (WORLD_H - 2) + 1) * TILE, hp: 2 });
   for (let i = 0; i < 10; i++) FoodPlants.push({ x: (rnd() * (WORLD_W - 2) + 1) * TILE, y: (rnd() * (WORLD_H - 2) + 1) * TILE, ripe: rnd() > 0.4, rawFood: 1 });
   for (let i = 0; i < 5; i++) WaterPools.push({ x: (rnd() * (WORLD_W - 4) + 2) * TILE, y: (rnd() * (WORLD_H - 4) + 2) * TILE, w: TILE * 2 + rnd() * TILE, h: TILE + rnd() * TILE / 2 });
+  // Kolam air deterministik (tujuan jalur kedua)
+  WaterPools.push({ x: Layout.water.x - 55, y: Layout.water.y - 35, w: 110, h: 70 });
   for (let i = 0; i < 4; i++) Animals.push(spawnAnimal('deer'));
   for (let i = 0; i < 2; i++) Animals.push(spawnAnimal('wolf'));
   // ---- Spawn area: clear a radius around player start so spawn is readable ----
@@ -290,14 +326,132 @@ export function initWorld() {
     const cy = WaterPools[i].y + WaterPools[i].h / 2;
     if (distance(cx, cy, spawnX, spawnY) < spawnClearRadius + 20) WaterPools.splice(i, 1);
   }
-  // Place 2-3 trees at gathering distance for immediate visual context + first wood
-  const treeDirs = [[1, 0], [0, 1], [-1, 0]];
+  // Bersihkan tengah jalur dari pohon acak (jalur harus terbaca sebagai jalur)
+  const distToPolyline = (pt, poly) => {
+    let m = Infinity;
+    for (let i = 0; i < poly.length - 1; i++) {
+      const a = poly[i], b = poly[i + 1];
+      const abx = b.x - a.x, aby = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((pt.x - a.x) * abx + (pt.y - a.y) * aby) / (abx * abx + aby * aby || 1)));
+      m = Math.min(m, distance(pt.x, pt.y, a.x + abx * t, a.y + aby * t));
+    }
+    return m;
+  };
+  for (let i = Trees.length - 1; i >= 0; i--) {
+    if (distToPolyline(Trees[i], Layout.pathForest) < 20 ||
+        distToPolyline(Trees[i], Layout.pathWater) < 20) Trees.splice(i, 1);
+  }
+
+  // Pohon pembingkai jalur markas→hutan (di sisi jalur, bukan di tengah)
+  const hash2 = (x, y) => {
+    const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const blockedForTree = (x, y) => {
+    if (distance(x, y, spawnX, spawnY) < 132) return true; // clearing markas tetap lapang
+    for (const w of WaterPools) {
+      const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+      if (distance(x, y, cx, cy) < Math.max(w.w, w.h) / 2 + 30) return true;
+    }
+    for (const t of Trees) if (distance(x, y, t.x, t.y) < 30) return true;
+    for (const s of Stones) if (distance(x, y, s.x, s.y) < 26) return true;
+    return false;
+  };
+  for (let i = 1; i < Layout.pathForest.length - 1; i++) {
+    const p = Layout.pathForest[i];
+    const prev = Layout.pathForest[i - 1];
+    const next = Layout.pathForest[i + 1];
+    const ddx = next.x - prev.x, ddy = next.y - prev.y;
+    const dl = Math.hypot(ddx, ddy) || 1;
+    const px = -ddy / dl, py = ddx / dl;
+    const side = i % 2 === 0 ? -1 : 1;
+    const off = 36 + hash2(p.x, p.y) * 10;
+    const tx = p.x + px * off * side;
+    const ty = p.y + py * off * side;
+    if (!blockedForTree(tx, ty)) {
+      Trees.push({ x: tx, y: ty, hp: 3, type: i % 2 === 0 ? 'oak' : 'pine' });
+    }
+  }
+
+  // Pickup komponen radio (sumber resource wajib, tersebar di jalur & area)
+  const blockedForPickup = (x, y) => {
+    if (distance(x, y, spawnX, spawnY) < 44) return true; // jangan menempel radio/spawn
+    for (const w of WaterPools) {
+      const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+      if (distance(x, y, cx, cy) < Math.max(w.w, w.h) / 2 + 12) return true;
+    }
+    for (const t of Trees) if (distance(x, y, t.x, t.y) < 34) return true;
+    for (const s of Stones) if (distance(x, y, s.x, s.y) < 34) return true;
+    for (const f of FiberPlants) if (distance(x, y, f.x, f.y) < 30) return true;
+    for (const f of FoodPlants) if (distance(x, y, f.x, f.y) < 30) return true;
+    for (const w of WaterPools) {
+      const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+      if (distance(x, y, cx, cy) < Math.max(w.w, w.h) / 2 + 34) return true;
+    }
+    for (const c of Components) if (distance(x, y, c.x, c.y) < 40) return true;
+    return false;
+  };
+  const pfp = Layout.pathForest;
+  const pwp = Layout.pathWater;
+  const candidates = [
+    { x: spawnX - 150, y: spawnY - 60 },
+    { x: spawnX + 140, y: spawnY + 70 },
+    { x: pfp[2].x + 42, y: pfp[2].y - 42 },
+    { x: pfp[4].x - 42, y: pfp[4].y + 42 },
+    { x: pwp[3].x + 40, y: pwp[3].y + 40 },
+    { x: Layout.forest.x - 70, y: Layout.forest.y + 55 },
+    { x: Layout.water.x + 88, y: Layout.water.y - 55 },
+    { x: spawnX - 40, y: spawnY + 165 },
+  ];
+  for (const c of candidates) {
+    if (!blockedForPickup(c.x, c.y)) Components.push({ x: c.x, y: c.y });
+  }
+  // Jaminan keterjangkauan: minimal 6 pickup; cincin di sekitar clearing
+  for (let a = 0; a < 6 && Components.length < 6; a++) {
+    const ang = (a / 6) * Math.PI * 2 + 0.5;
+    const x = spawnX + Math.cos(ang) * 150;
+    const y = spawnY + Math.sin(ang) * 150;
+    if (!blockedForPickup(x, y)) Components.push({ x, y });
+  }
+
+  // Rumpun serat di sisi jalur (≥2 rumpun terjangkau di jalur eksplorasi).
+  // Setiap situs punya kandidat fallback terbatas: jika lokasi utama terhalang
+  // oleh objek acak pada restart, coba alternatif berikutnya. Tidak ada loop tanpa batas.
+  const fiberSiteCandidates = [
+    [{ x: 723, y: 367 }, { x: 722, y: 359 }, { x: 721, y: 351 }],
+    [{ x: 875, y: 340 }, { x: 874, y: 339 }, { x: 874, y: 331 }],
+  ];
+  for (const candidates of fiberSiteCandidates) {
+    let placed = false;
+    for (const s of candidates) {
+      let blocked = false;
+      for (const w of WaterPools) {
+        const cx = w.x + w.w / 2, cy = w.y + w.h / 2;
+        if (distance(s.x, s.y, cx, cy) < Math.max(w.w, w.h) / 2 + 10) { blocked = true; break; }
+      }
+      if (!blocked) {
+        for (const t of Trees) if (distance(s.x, s.y, t.x, t.y) < 30) { blocked = true; break; }
+      }
+      if (!blocked) {
+        for (const c of Components) if (distance(s.x, s.y, c.x, c.y) < 34) { blocked = true; break; }
+      }
+      if (!blocked) {
+        FiberPlants.push({ x: s.x, y: s.y, hp: 2 });
+        placed = true;
+        break;
+      }
+    }
+  }
+
+  // Place 2 trees at gathering distance (arah bawah & kiri, menjauh dari jalur hutan)
+  const treeDirs = [[0, 1], [-1, 0]];
   for (let i = 0; i < 2; i++) {
     const d = treeDirs[i];
     Trees.push({
       x: spawnX + d[0] * 3 * TILE,
       y: spawnY + d[1] * 3 * TILE,
       hp: 3,
+      type: i === 0 ? 'pine' : 'oak',
     });
   }
   // radio at center
@@ -508,6 +662,16 @@ function handleInteract() {
       return;
     }
   }
+  // gather component pickups
+  for (let i = Components.length - 1; i >= 0; i--) {
+    const c = Components[i];
+    if (distance(Player.x, Player.y, c.x, c.y) < pr) {
+      Components.splice(i, 1);
+      Inventory.add('component', 1);
+      addMessage('Komponen +1');
+      return;
+    }
+  }
   // gather water / fuel from pools
   for (const w of WaterPools) {
     if (distance(Player.x, Player.y, w.x + w.w / 2, w.y + w.h / 2) < pr) {
@@ -600,6 +764,9 @@ export function getInteractableHint() {
   }
   for (const f of FoodPlants) {
     if (distance(Player.x, Player.y, f.x, f.y) < pr) return 'E: Kumpulkan makanan';
+  }
+  for (const c of Components) {
+    if (distance(Player.x, Player.y, c.x, c.y) < pr) return 'E: Ambil komponen';
   }
   for (const w of WaterPools) {
     if (distance(Player.x, Player.y, w.x + w.w / 2, w.y + w.h / 2) < pr) return 'E: Ambil air';
