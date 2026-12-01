@@ -251,6 +251,9 @@ const rnd = () => {
   return (seed >>> 0) / 0xffffffff;
 };
 
+/** Euclidean distance between two points. Replaces repeated Math.hypot calls. */
+const distance = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
+
 export function initWorld() {
   Inventory.items.clear();
   Inventory.capacity = 12;
@@ -277,15 +280,15 @@ export function initWorld() {
   const spawnY = WORLD_H * TILE / 2;
   const spawnClearRadius = 3 * TILE;
   for (let i = Trees.length - 1; i >= 0; i--) {
-    if (Math.hypot(Trees[i].x - spawnX, Trees[i].y - spawnY) < spawnClearRadius) Trees.splice(i, 1);
+    if (distance(Trees[i].x, Trees[i].y, spawnX, spawnY) < spawnClearRadius) Trees.splice(i, 1);
   }
   for (let i = Stones.length - 1; i >= 0; i--) {
-    if (Math.hypot(Stones[i].x - spawnX, Stones[i].y - spawnY) < spawnClearRadius) Stones.splice(i, 1);
+    if (distance(Stones[i].x, Stones[i].y, spawnX, spawnY) < spawnClearRadius) Stones.splice(i, 1);
   }
   for (let i = WaterPools.length - 1; i >= 0; i--) {
     const cx = WaterPools[i].x + WaterPools[i].w / 2;
     const cy = WaterPools[i].y + WaterPools[i].h / 2;
-    if (Math.hypot(cx - spawnX, cy - spawnY) < spawnClearRadius + 20) WaterPools.splice(i, 1);
+    if (distance(cx, cy, spawnX, spawnY) < spawnClearRadius + 20) WaterPools.splice(i, 1);
   }
   // Place 2-3 trees at gathering distance for immediate visual context + first wood
   const treeDirs = [[1, 0], [0, 1], [-1, 0]];
@@ -400,7 +403,7 @@ export function updateWorld(input) {
       a.walkFrame = 0;
     }
     if (a.dirChange-- <= 0) { a.vx = (rnd() - 0.5) * (a.kind === 'wolf' ? 1.6 : 1.0); a.vy = (rnd() - 0.5) * (a.kind === 'wolf' ? 1.6 : 1.0); a.dirChange = 60 + rnd() * 120; }
-    const d = Math.hypot(Player.x - a.x, Player.y - a.y);
+    const d = distance(Player.x, Player.y, a.x, a.y);
     if (d < Player.radius + 12) {
       if (a.kind === 'wolf' && Player.invincible <= 0) {
         Player.health = Math.max(0, Player.health - 0.35);
@@ -440,7 +443,7 @@ export function updateWorld(input) {
 }
 
 function updateWolf(a) {
-  const d = Math.hypot(Player.x - a.x, Player.y - a.y);
+  const d = distance(Player.x, Player.y, a.x, a.y);
   const hasTorch = Player.selectedTool === 'torch' && Inventory.has('torch', 1);
   if (d < 260 && hasTorch) {
     a.vx -= (a.x - Player.x) * 0.0015;
@@ -454,7 +457,7 @@ function updateWolf(a) {
 }
 
 function updateDeer(a) {
-  const d = Math.hypot(Player.x - a.x, Player.y - a.y);
+  const d = distance(Player.x, Player.y, a.x, a.y);
   if (d < 150) { a.vx += (a.x - Player.x) * 0.001; a.vy += (a.y - Player.y) * 0.001; }
   const spd = Math.hypot(a.vx, a.vy);
   if (spd > 0) { a.vx = (a.vx / spd) * 0.8; a.vy = (a.vy / spd) * 0.8; }
@@ -465,7 +468,7 @@ function handleInteract() {
   // gather trees
   for (let i = Trees.length - 1; i >= 0; i--) {
     const t = Trees[i];
-    if (Math.hypot(Player.x - t.x, Player.y - t.y) < pr) {
+    if (distance(Player.x, Player.y, t.x, t.y) < pr) {
       t.hp--;
       const got = Inventory.add('wood', 1);
       addMessage('Kayu +1');
@@ -476,7 +479,7 @@ function handleInteract() {
   // gather stones
   for (let i = Stones.length - 1; i >= 0; i--) {
     const s = Stones[i];
-    if (Math.hypot(Player.x - s.x, Player.y - s.y) < pr) {
+    if (distance(Player.x, Player.y, s.x, s.y) < pr) {
       Stones.splice(i, 1);
       Inventory.add('stone', 1);
       addMessage('Batu +1');
@@ -486,7 +489,7 @@ function handleInteract() {
   // gather fiber
   for (let i = FiberPlants.length - 1; i >= 0; i--) {
     const f = FiberPlants[i];
-    if (Math.hypot(Player.x - f.x, Player.y - f.y) < pr) {
+    if (distance(Player.x, Player.y, f.x, f.y) < pr) {
       f.hp--;
       Inventory.add('fiber', 1);
       addMessage('Serat +1');
@@ -497,7 +500,7 @@ function handleInteract() {
   // gather food plants
   for (let i = FoodPlants.length - 1; i >= 0; i--) {
     const f = FoodPlants[i];
-    if (Math.hypot(Player.x - f.x, Player.y - f.y) < pr) {
+    if (distance(Player.x, Player.y, f.x, f.y) < pr) {
       FoodPlants.splice(i, 1);
       Inventory.add('rawFood', 1);
       Player.hunger = Math.min(100, Player.hunger + 10);
@@ -507,7 +510,7 @@ function handleInteract() {
   }
   // gather water / fuel from pools
   for (const w of WaterPools) {
-    if (Math.hypot(Player.x - (w.x + w.w / 2), Player.y - (w.y + w.h / 2)) < pr) {
+    if (distance(Player.x, Player.y, w.x + w.w / 2, w.y + w.h / 2) < pr) {
       Inventory.add('fuel', 1);
       Player.thirst = Math.min(100, Player.thirst + 25);
       addMessage('Air +1');
@@ -538,7 +541,7 @@ function handleInteract() {
   // use campfire (cooking) or toggle building
   for (let i = Buildings.length - 1; i >= 0; i--) {
     const b = Buildings[i];
-    if (Math.hypot(Player.x - (b.x + b.w / 2), Player.y - (b.y + b.h / 2)) < pr + 16) {
+    if (distance(Player.x, Player.y, b.x + b.w / 2, b.y + b.h / 2) < pr + 16) {
       if (b.type === 'campfire') {
         b.on = !b.on;
         if (b.on) Power.devicesOn.add(b.id); else Power.devicesOn.delete(b.id);
@@ -587,23 +590,23 @@ export function getInteractableHint() {
   const pr = Player.radius + TILE / 2 + 16;
   // gatherable
   for (const t of Trees) {
-    if (Math.hypot(Player.x - t.x, Player.y - t.y) < pr) return 'E: Kumpulkan kayu';
+    if (distance(Player.x, Player.y, t.x, t.y) < pr) return 'E: Kumpulkan kayu';
   }
   for (const s of Stones) {
-    if (Math.hypot(Player.x - s.x, Player.y - s.y) < pr) return 'E: Kumpulkan batu';
+    if (distance(Player.x, Player.y, s.x, s.y) < pr) return 'E: Kumpulkan batu';
   }
   for (const f of FiberPlants) {
-    if (Math.hypot(Player.x - f.x, Player.y - f.y) < pr) return 'E: Kumpulkan serat';
+    if (distance(Player.x, Player.y, f.x, f.y) < pr) return 'E: Kumpulkan serat';
   }
   for (const f of FoodPlants) {
-    if (Math.hypot(Player.x - f.x, Player.y - f.y) < pr) return 'E: Kumpulkan makanan';
+    if (distance(Player.x, Player.y, f.x, f.y) < pr) return 'E: Kumpulkan makanan';
   }
   for (const w of WaterPools) {
-    if (Math.hypot(Player.x - (w.x + w.w / 2), Player.y - (w.y + w.h / 2)) < pr) return 'E: Ambil air';
+    if (distance(Player.x, Player.y, w.x + w.w / 2, w.y + w.h / 2) < pr) return 'E: Ambil air';
   }
   // buildings (toggle/use)
   for (const b of Buildings) {
-    if (Math.hypot(Player.x - (b.x + b.w / 2), Player.y - (b.y + b.h / 2)) < pr + 16) {
+    if (distance(Player.x, Player.y, b.x + b.w / 2, b.y + b.h / 2) < pr + 16) {
       if (b.type === 'campfire') return b.on ? 'E: Matikan api unggun' : 'E: Nyalakan api unggun';
       if (b.type === 'lamp') return b.on ? 'E: Matikan lampu' : 'E: Nyalakan lampu';
       if (b.type === 'workbench') return b.on ? 'E: Matikan workbench' : 'E: Nyalakan workbench';
