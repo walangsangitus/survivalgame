@@ -34,6 +34,7 @@ export const Inventory = {
   maxStack: 99,
   add(id, count = 1) {
     const cur = this.items.get(id) ?? 0;
+    if (cur === 0 && this.items.size >= this.capacity) return 0; // new item, full inventory
     const space = this.maxStack - cur;
     const take = Math.min(count, space);
     this.items.set(id, cur + take);
